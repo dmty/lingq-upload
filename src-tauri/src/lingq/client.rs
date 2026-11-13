@@ -110,16 +110,12 @@ impl LingqClient {
         self.lang.as_str()
     }
 
-    /// Fetch the caller's account profile. Tries the known candidates in order:
-    /// `/api/v2/api-profile/`, `/api/v2/profile/`, `/api/v3/api-profile/`.
+    /// Fetch the caller's account profile: `/api/v3/profiles/me/` (has `photo`),
+    /// falling back to `/api/profile/` (username only).
     /// The browser extension uses the username it returns to scope follow-up
     /// calls like `/api/v2/languages/?username=…`.
     pub async fn account_profile(&self) -> Result<AccountProfile, LingqError> {
-        let candidates = [
-            "/api/v2/api-profile/",
-            "/api/v2/profile/",
-            "/api/v3/api-profile/",
-        ];
+        let candidates = ["/api/v3/profiles/me/", "/api/profile/"];
         let mut last_err: Option<LingqError> = None;
         for path in candidates {
             let url = format!("{}{}", self.base_url, path);
@@ -157,7 +153,7 @@ impl LingqClient {
             if let Some(username) =
                 pick_str(&body, &["username", "user_name", "user"]).map(str::to_string)
             {
-                let avatar_url = pick_str(&body, AVATAR_KEYS)
+                let avatar_url = pick_str(&body, &["photo"])
                     .filter(|a| !a.is_empty())
                     .and_then(|a| reqwest::Url::parse(&self.base_url).ok()?.join(a).ok())
                     .filter(|u| matches!(u.scheme(), "http" | "https"))
@@ -356,7 +352,6 @@ fn urlencode(s: &str) -> String {
     out
 }
 
-const AVATAR_KEYS: &[&str] = &["avatar", "avatar_url", "photo", "pic_url"];
 
 fn pick_str<'a>(v: &'a serde_json::Value, keys: &[&str]) -> Option<&'a str> {
     keys.iter().find_map(|k| v.get(k).and_then(|x| x.as_str()))

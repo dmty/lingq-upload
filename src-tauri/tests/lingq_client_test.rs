@@ -235,7 +235,7 @@ async fn account_profile_returns_username_from_first_candidate() {
 async fn profile_with_body(body: &str) -> (mockito::ServerGuard, AccountProfile) {
     let mut server = spawn_server().await;
     let _m = server
-        .mock("GET", "/api/v2/api-profile/")
+        .mock("GET", "/api/v3/profiles/me/")
         .with_status(200)
         .with_header("content-type", "application/json")
         .with_body(body)
@@ -249,7 +249,7 @@ async fn profile_with_body(body: &str) -> (mockito::ServerGuard, AccountProfile)
 #[tokio::test]
 async fn account_profile_reads_avatar_url() {
     let (_s, profile) =
-        profile_with_body(r#"{"username":"dmty","avatar":"https://cdn.lingq.com/a/dmty.jpg"}"#)
+        profile_with_body(r#"{"username":"dmty","photo":"https://cdn.lingq.com/a/dmty.jpg"}"#)
             .await;
     assert_eq!(
         profile.avatar_url,
@@ -260,7 +260,7 @@ async fn account_profile_reads_avatar_url() {
 #[tokio::test]
 async fn account_profile_absolutises_relative_avatar() {
     let (server, profile) =
-        profile_with_body(r#"{"username":"dmty","avatar":"/media/avatars/dmty.jpg"}"#).await;
+        profile_with_body(r#"{"username":"dmty","photo":"/media/avatars/dmty.jpg"}"#).await;
     assert_eq!(
         profile.avatar_url,
         Some(format!("{}/media/avatars/dmty.jpg", server.url()))
@@ -270,7 +270,7 @@ async fn account_profile_absolutises_relative_avatar() {
 #[tokio::test]
 async fn account_profile_resolves_protocol_relative_avatar_against_base() {
     let (server, profile) =
-        profile_with_body(r#"{"username":"dmty","avatar":"//cdn.example.com/a.jpg"}"#).await;
+        profile_with_body(r#"{"username":"dmty","photo":"//cdn.example.com/a.jpg"}"#).await;
     let scheme = if server.url().starts_with("https") {
         "https"
     } else {
@@ -285,7 +285,7 @@ async fn account_profile_resolves_protocol_relative_avatar_against_base() {
 #[tokio::test]
 async fn account_profile_drops_non_web_avatar_scheme() {
     let (_s, profile) =
-        profile_with_body(r#"{"username":"dmty","avatar":"javascript:alert(1)"}"#).await;
+        profile_with_body(r#"{"username":"dmty","photo":"javascript:alert(1)"}"#).await;
     assert_eq!(profile.avatar_url, None);
 }
 
@@ -293,7 +293,7 @@ async fn account_profile_drops_non_web_avatar_scheme() {
 async fn account_profile_without_avatar_is_none() {
     let (_s, profile) = profile_with_body(r#"{"username":"dmty"}"#).await;
     assert_eq!(profile.avatar_url, None);
-    let (_s, profile) = profile_with_body(r#"{"username":"dmty","avatar":""}"#).await;
+    let (_s, profile) = profile_with_body(r#"{"username":"dmty","photo":""}"#).await;
     assert_eq!(profile.avatar_url, None);
 }
 
@@ -302,14 +302,14 @@ async fn account_profile_falls_back_when_first_candidate_404s() {
     let mut server = spawn_server().await;
 
     let _m1 = server
-        .mock("GET", "/api/v2/api-profile/")
+        .mock("GET", "/api/v3/profiles/me/")
         .with_status(404)
         .with_header("content-type", "application/json")
         .with_body(r#"{"detail":"Not found."}"#)
         .create_async()
         .await;
     let _m2 = server
-        .mock("GET", "/api/v2/profile/")
+        .mock("GET", "/api/profile/")
         .with_status(200)
         .with_header("content-type", "application/json")
         .with_body(r#"{"username":"dmty"}"#)
@@ -325,7 +325,7 @@ async fn account_profile_falls_back_when_first_candidate_404s() {
 async fn account_profile_401_short_circuits() {
     let mut server = spawn_server().await;
     let _m = server
-        .mock("GET", "/api/v2/api-profile/")
+        .mock("GET", "/api/v3/profiles/me/")
         .with_status(401)
         .with_header("content-type", "application/json")
         .with_body(r#"{"detail":"Invalid token."}"#)

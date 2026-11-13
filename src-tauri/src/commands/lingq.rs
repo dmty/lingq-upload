@@ -29,7 +29,7 @@ fn client_for(app: &AppHandle, lang: LanguageCode) -> Result<LingqClient, AppErr
 #[tauri::command]
 #[specta::specta]
 pub async fn cmd_account_profile(app: AppHandle) -> Result<AccountProfile, AppError> {
-    // /api/v2/api-profile/ et al. are not lang-scoped; the segment is a placeholder.
+    // Profile endpoints are not lang-scoped; the segment is a placeholder.
     let client = client_for(&app, parse_lang("en")?)?;
     Ok(client.account_profile().await?)
 }
