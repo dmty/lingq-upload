@@ -67,7 +67,11 @@ class LanguagesStore {
     // The Settings window is a separate webview; a key change there lands
     // here as a storage event.
     window.addEventListener("storage", (e) => {
-      if (e.key === STORAGE_KEY) this.applySnapshot(readSnapshot());
+      if (e.key !== STORAGE_KEY) return;
+      const snap = readSnapshot();
+      // The other window invalidated: let ensureLoaded fetch again.
+      if (!snap) this.refreshPromise = null;
+      this.applySnapshot(snap);
     });
   }
 

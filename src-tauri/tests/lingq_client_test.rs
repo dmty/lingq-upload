@@ -268,6 +268,28 @@ async fn account_profile_absolutises_relative_avatar() {
 }
 
 #[tokio::test]
+async fn account_profile_resolves_protocol_relative_avatar_against_base() {
+    let (server, profile) =
+        profile_with_body(r#"{"username":"dmty","avatar":"//cdn.example.com/a.jpg"}"#).await;
+    let scheme = if server.url().starts_with("https") {
+        "https"
+    } else {
+        "http"
+    };
+    assert_eq!(
+        profile.avatar_url,
+        Some(format!("{scheme}://cdn.example.com/a.jpg"))
+    );
+}
+
+#[tokio::test]
+async fn account_profile_drops_non_web_avatar_scheme() {
+    let (_s, profile) =
+        profile_with_body(r#"{"username":"dmty","avatar":"javascript:alert(1)"}"#).await;
+    assert_eq!(profile.avatar_url, None);
+}
+
+#[tokio::test]
 async fn account_profile_without_avatar_is_none() {
     let (_s, profile) = profile_with_body(r#"{"username":"dmty"}"#).await;
     assert_eq!(profile.avatar_url, None);

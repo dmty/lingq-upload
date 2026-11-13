@@ -77,7 +77,10 @@ test.describe("sidebar account footer", () => {
     page,
   }) => {
     await cacheSnapshot(page, "dmty", null);
-    await seed(page, { __profile__: { username: "dmty", avatar_url: null } });
+    await seed(page, {
+      __profile__: { username: "dmty", avatar_url: null },
+      __languages__: [{ code: "en", title: "English", known_words: 500 }],
+    });
     await page.goto("/library");
     await expect(footer(page)).toContainText("dmty");
 
@@ -99,5 +102,9 @@ test.describe("sidebar account footer", () => {
 
     await b.evaluate(() => localStorage.removeItem("cache.languages.v1"));
     await expect(footer(page)).toHaveCount(0);
+
+    // Page A must be able to fetch again after the other window invalidated.
+    await page.getByRole("link", { name: "Add project" }).click();
+    await expect(page.getByRole("option", { name: "English" })).toHaveCount(1);
   });
 });

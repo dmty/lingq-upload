@@ -159,13 +159,9 @@ impl LingqClient {
             {
                 let avatar_url = pick_str(&body, AVATAR_KEYS)
                     .filter(|a| !a.is_empty())
-                    .map(|a| {
-                        if a.starts_with('/') {
-                            format!("{}{a}", self.base_url)
-                        } else {
-                            a.to_string()
-                        }
-                    });
+                    .and_then(|a| reqwest::Url::parse(&self.base_url).ok()?.join(a).ok())
+                    .filter(|u| matches!(u.scheme(), "http" | "https"))
+                    .map(String::from);
                 return Ok(AccountProfile {
                     username,
                     avatar_url,

@@ -26,7 +26,6 @@
   // sidebar would have no languages to offer until Library is visited.
   onMount(() => {
     if (library.status === "idle") void library.load();
-    void languagesStore.ensureLoaded();
   });
 
   const languageDisplay = new Intl.DisplayNames(["en"], { type: "language" });
@@ -206,6 +205,7 @@
         const { getCurrentWindow } = await import("@tauri-apps/api/window");
         const win = getCurrentWindow();
         standalone = win.label === SETTINGS_WINDOW_LABEL;
+        if (!standalone) void languagesStore.ensureLoaded();
         apply(await win.isFocused());
         await pullSystemAccent();
         stop = await win.onFocusChanged(({ payload }) => {
@@ -214,6 +214,7 @@
         });
       } catch {
         apply(true);
+        void languagesStore.ensureLoaded();
       }
     })();
     return () => {
