@@ -178,7 +178,11 @@ export function tauriStub(workerIndex: number): void {
       };
     },
     // Account/profile probe — empty placeholder keeps the layout calm.
-    cmd_account_profile: () => ({ username: null, known_words: {} }),
+    cmd_account_profile: () => {
+      const p = window.__profile__;
+      if (p && "kind" in p) throw p;
+      return p ?? { username: null, avatar_url: null };
+    },
     // Load LingQ key, defaulting to null if not set in the test env.
     cmd_load_lingq_key: () => window.__lingqKey__ ?? null,
     // Project load for the run screen. Returns a minimal project with

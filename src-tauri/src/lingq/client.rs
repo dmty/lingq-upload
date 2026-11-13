@@ -50,6 +50,7 @@ pub struct Collection {
 #[derive(Debug, Clone, Serialize, Deserialize, Type)]
 pub struct AccountProfile {
     pub username: String,
+    pub avatar_url: Option<String>,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize, Type)]
@@ -156,7 +157,19 @@ impl LingqClient {
             if let Some(username) =
                 pick_str(&body, &["username", "user_name", "user"]).map(str::to_string)
             {
-                return Ok(AccountProfile { username });
+                let avatar_url = pick_str(&body, AVATAR_KEYS)
+                    .filter(|a| !a.is_empty())
+                    .map(|a| {
+                        if a.starts_with('/') {
+                            format!("{}{a}", self.base_url)
+                        } else {
+                            a.to_string()
+                        }
+                    });
+                return Ok(AccountProfile {
+                    username,
+                    avatar_url,
+                });
             }
             last_err = Some(LingqError::Schema(format!(
                 "{path}: response missing recognisable username field"
@@ -346,6 +359,8 @@ fn urlencode(s: &str) -> String {
     }
     out
 }
+
+const AVATAR_KEYS: &[&str] = &["avatar", "avatar_url", "photo", "pic_url"];
 
 fn pick_str<'a>(v: &'a serde_json::Value, keys: &[&str]) -> Option<&'a str> {
     keys.iter().find_map(|k| v.get(k).and_then(|x| x.as_str()))

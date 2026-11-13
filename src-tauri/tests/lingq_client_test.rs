@@ -229,6 +229,50 @@ async fn account_profile_returns_username_from_first_candidate() {
     let client = client_for(&server, "en", "test-key");
     let profile: AccountProfile = client.account_profile().await.expect("profile ok");
     assert_eq!(profile.username, "dmty");
+    assert_eq!(profile.avatar_url, None);
+}
+
+async fn profile_with_body(body: &str) -> (mockito::ServerGuard, AccountProfile) {
+    let mut server = spawn_server().await;
+    let _m = server
+        .mock("GET", "/api/v2/api-profile/")
+        .with_status(200)
+        .with_header("content-type", "application/json")
+        .with_body(body)
+        .create_async()
+        .await;
+    let client = client_for(&server, "en", "test-key");
+    let profile = client.account_profile().await.expect("profile ok");
+    (server, profile)
+}
+
+#[tokio::test]
+async fn account_profile_reads_avatar_url() {
+    let (_s, profile) =
+        profile_with_body(r#"{"username":"dmty","avatar":"https://cdn.lingq.com/a/dmty.jpg"}"#)
+            .await;
+    assert_eq!(
+        profile.avatar_url,
+        Some("https://cdn.lingq.com/a/dmty.jpg".into())
+    );
+}
+
+#[tokio::test]
+async fn account_profile_absolutises_relative_avatar() {
+    let (server, profile) =
+        profile_with_body(r#"{"username":"dmty","avatar":"/media/avatars/dmty.jpg"}"#).await;
+    assert_eq!(
+        profile.avatar_url,
+        Some(format!("{}/media/avatars/dmty.jpg", server.url()))
+    );
+}
+
+#[tokio::test]
+async fn account_profile_without_avatar_is_none() {
+    let (_s, profile) = profile_with_body(r#"{"username":"dmty"}"#).await;
+    assert_eq!(profile.avatar_url, None);
+    let (_s, profile) = profile_with_body(r#"{"username":"dmty","avatar":""}"#).await;
+    assert_eq!(profile.avatar_url, None);
 }
 
 #[tokio::test]

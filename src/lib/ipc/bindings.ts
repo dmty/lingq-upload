@@ -636,7 +636,7 @@ async cmdReplayReceipts(projectId: ProjectId) : Promise<Result<ReceiptSnapshot[]
  * end) so the silent run is excised from both sides.
  */
 export type AbsorbPolicy = "forward" | "backward" | "drop"
-export type AccountProfile = { username: string }
+export type AccountProfile = { username: string; avatar_url: string | null }
 export type AlignSource = "title" | "transcript"
 export type AppError = { kind: "Io"; message: string } | { kind: "Internal"; message: string } | { kind: "MissingApiKey" } | { kind: "Unsupported"; message: string } | { kind: "Secrets"; message: SecretError } | { kind: "Text"; message: TextError } | { kind: "Audio"; message: AudioError } | { kind: "Lingq"; message: LingqError } | { kind: "Ingest"; message: IngestError } | { kind: "Mapping"; message: MappingError } | { kind: "MappingStaleOp"; message: { server: number; expected: number } } | { kind: "DetectedRange"; message: DetectedRangeError } | { kind: "Transcribe"; message: TranscribeError } | { kind: "Other"; message: string }
 export type AppTranscriptionPreferences = { provider_id: TranscribeProviderId; auto_detect_start: boolean }

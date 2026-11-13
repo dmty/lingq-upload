@@ -2,6 +2,7 @@
 // back is declared here, so a fixture that drifts from the Rust-generated
 // bindings fails `bun run check:e2e` instead of a screen assertion.
 import type {
+  AccountProfile,
   AppError,
   AppTranscriptionPreferences,
   Chapter,
@@ -85,6 +86,8 @@ declare global {
     // What the cover editor last handed to cmd_set_cover_bytes.
     __savedCover__?: { ext: string; byteLength: number };
     __lingqKey__?: string | null;
+    // A profile to return, or an AppError (object with `kind`) to throw.
+    __profile__?: AccountProfile | AppError;
 
     // Project fixtures.
     __projectByKey__?: Record<string, Project>;
