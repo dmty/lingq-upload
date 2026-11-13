@@ -27,6 +27,7 @@ export function clearSavedLanguage() {
 
 type Snapshot = {
   username: string | null;
+  avatarUrl?: string | null;
   languages: Language[];
   fetchedAt: number;
 };
@@ -54,6 +55,7 @@ function writeSnapshot(snap: Snapshot) {
 class LanguagesStore {
   languages = $state<Language[]>([]);
   username = $state<string | null>(null);
+  avatarUrl = $state<string | null>(null);
   error = $state<string | null>(null);
   loaded = $state(false);
   refreshing = $state(false);
@@ -61,12 +63,19 @@ class LanguagesStore {
   private refreshPromise: Promise<void> | null = null;
 
   constructor() {
-    const snap = readSnapshot();
-    if (snap) {
-      this.languages = snap.languages;
-      this.username = snap.username;
-      this.loaded = true;
-    }
+    this.applySnapshot(readSnapshot());
+    // The Settings window is a separate webview; a key change there lands
+    // here as a storage event.
+    window.addEventListener("storage", (e) => {
+      if (e.key === STORAGE_KEY) this.applySnapshot(readSnapshot());
+    });
+  }
+
+  private applySnapshot(snap: Snapshot | null) {
+    this.languages = snap?.languages ?? [];
+    this.username = snap?.username ?? null;
+    this.avatarUrl = snap?.avatarUrl ?? null;
+    this.loaded = snap !== null;
   }
 
   // Idempotent per session — first call kicks off the background refresh;
@@ -85,10 +94,11 @@ class LanguagesStore {
 
   private async refresh(): Promise<void> {
     this.refreshing = true;
-    let username: string | null = null;
+    let { username, avatarUrl } = this;
     const profileRes = await commands.cmdAccountProfile();
     if (profileRes.status === "ok") {
       username = profileRes.data.username;
+      avatarUrl = profileRes.data.avatar_url;
     }
     const res = await commands.cmdListLanguages(username);
     if (res.status === "ok") {
@@ -97,10 +107,12 @@ class LanguagesStore {
       );
       this.languages = sorted;
       this.username = username;
+      this.avatarUrl = avatarUrl;
       this.loaded = true;
       this.error = null;
       writeSnapshot({
         username,
+        avatarUrl,
         languages: sorted,
         fetchedAt: Date.now(),
       });
@@ -115,6 +127,7 @@ class LanguagesStore {
   invalidate() {
     this.languages = [];
     this.username = null;
+    this.avatarUrl = null;
     this.error = null;
     this.loaded = false;
     this.refreshPromise = null;

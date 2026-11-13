@@ -560,6 +560,29 @@
   opacity: 1;
 }
 
+.sidebar-account {
+  display: flex;
+  flex: none;
+  align-items: center;
+  gap: 8px;
+  padding: 8px;
+}
+
+.account-avatar {
+  display: flex;
+  flex: none;
+  align-items: center;
+  justify-content: center;
+  width: 28px;
+  height: 28px;
+  border-radius: 50%;
+  background: var(--color-surface-sunken);
+  color: var(--color-fg-muted);
+  font-size: var(--text-sm);
+  font-weight: 600;
+  object-fit: cover;
+}
+
 @layer components {
   /* px, not rem: exact macOS control heights (24px/28px — coincidentally
      h-6/h-7 on the 16px scale), literal so they can't drift if --text-base

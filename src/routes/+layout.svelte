@@ -12,6 +12,7 @@
   import { library } from "$lib/stores/library.svelte";
   import { libraryUrl } from "$lib/library-url";
   import { joinKey } from "$lib/identity";
+  import { languagesStore } from "$lib/stores/languages.svelte";
   import { sidebar } from "$lib/stores/sidebar.svelte";
   import { toolbarTitle } from "$lib/stores/toolbar.svelte";
   import { navigationHistory } from "$lib/stores/navigation.svelte";
@@ -25,6 +26,7 @@
   // sidebar would have no languages to offer until Library is visited.
   onMount(() => {
     if (library.status === "idle") void library.load();
+    void languagesStore.ensureLoaded();
   });
 
   const languageDisplay = new Intl.DisplayNames(["en"], { type: "language" });
@@ -81,6 +83,14 @@
   const languageIcon =
     "M3 3.2h7.4a1.4 1.4 0 011.4 1.4v8.2H4.4A1.4 1.4 0 013 11.4z" +
     " M5.2 6h4.2 M5.2 8.2h3";
+
+  const gearIcon =
+    "M8 5.6a2.4 2.4 0 100 4.8 2.4 2.4 0 000-4.8z M8 1.8v1.8 M8 12.4v1.8" +
+    " M1.8 8h1.8 M12.4 8h1.8 M3.6 3.6l1.3 1.3 M11.1 11.1l1.3 1.3" +
+    " M3.6 12.4l1.3-1.3 M11.1 4.9l1.3-1.3";
+
+  // Keyed on the URL so a fresh avatar retries without an effect.
+  let failedAvatar = $state<string | null>(null);
 
   // Static per-route fallback until a route publishes its own title via
   // toolbarTitle.set — routes with no fallback (course/match/run) render an
@@ -352,6 +362,40 @@
           {/each}
         </div>
       </nav>
+      {#if languagesStore.username}
+        <div class="sidebar-account" data-testid="sidebar-account">
+          {#if languagesStore.avatarUrl && languagesStore.avatarUrl !== failedAvatar}
+            <img
+              class="account-avatar"
+              src={languagesStore.avatarUrl}
+              alt=""
+              data-testid="account-avatar"
+              onerror={() => (failedAvatar = languagesStore.avatarUrl)}
+            />
+          {:else}
+            <span
+              class="account-avatar"
+              data-testid="account-initial"
+              aria-hidden="true"
+            >
+              {languagesStore.username.charAt(0).toUpperCase()}
+            </span>
+          {/if}
+          <span
+            class="min-w-0 truncate text-sm text-fg-muted"
+            title={languagesStore.username}>{languagesStore.username}</span
+          >
+          <button
+            type="button"
+            class="toolbar-action ms-auto"
+            aria-label="Settings"
+            title="Settings (⌘,)"
+            onclick={() => void openSettings()}
+          >
+            {@render icon(gearIcon, "round")}
+          </button>
+        </div>
+      {/if}
     </div>
 
     <div
