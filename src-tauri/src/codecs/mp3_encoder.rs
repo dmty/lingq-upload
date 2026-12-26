@@ -1,5 +1,6 @@
 use std::fs::File;
 use std::io::Write;
+use std::num::NonZeroU32;
 use std::path::Path;
 
 use mp3lame_encoder::{Bitrate, Builder, FlushNoGap, InterleavedPcm, MonoPcm, Quality};
@@ -7,14 +8,15 @@ use mp3lame_encoder::{Bitrate, Builder, FlushNoGap, InterleavedPcm, MonoPcm, Qua
 use super::{AudioDecoder, PcmFrame, StreamInfo};
 use crate::codecs::symphonia_impl::SymphoniaDecoder;
 use crate::core::audio::{
-    AudioError, DURATION_DELTA_THRESHOLD_SEC, EncoderSettings, TranscodeReport,
+    AudioError, EncoderSettings, TranscodeReport, DURATION_DELTA_THRESHOLD_SEC,
 };
 
 /// Encode an interleaved-PCM stream to MP3.
 ///
 /// Callers must ensure `info` describes the frames yielded by `stream`.
-/// If `enc.sample_rate` / `enc.channels` differ from the source, frames are
-/// adapted (downmix + windowed-sinc resample) before encoding.
+/// If `enc.channels` differs from the source, frames are downmixed or upmixed
+/// first. LAME resamples to `enc.sample_rate`: its band-limiting filter keeps
+/// state across calls, so packet boundaries stay seamless.
 pub fn encode_mp3<S: Iterator<Item = PcmFrame>>(
     stream: S,
     info: &StreamInfo,
@@ -26,8 +28,10 @@ pub fn encode_mp3<S: Iterator<Item = PcmFrame>>(
         .ok_or_else(|| AudioError::Encode("lame init failed".into()))?
         .with_num_channels(enc.channels)
         .map_err(|e| AudioError::Encode(format!("channels: {e}")))?
-        .with_sample_rate(enc.sample_rate)
+        .with_sample_rate(info.sample_rate)
         .map_err(|e| AudioError::Encode(format!("sample_rate: {e}")))?
+        .with_output_sample_rate(NonZeroU32::new(enc.sample_rate))
+        .map_err(|e| AudioError::Encode(format!("output_sample_rate: {e}")))?
         .with_brate(bitrate)
         .map_err(|e| AudioError::Encode(format!("brate: {e}")))?
         .with_quality(Quality::Good)
@@ -37,23 +41,22 @@ pub fn encode_mp3<S: Iterator<Item = PcmFrame>>(
 
     let in_channels = info.channels as usize;
     let out_channels = enc.channels as usize;
-    let in_sr = info.sample_rate as usize;
-    let out_sr = enc.sample_rate as usize;
+    let upsample = (f64::from(enc.sample_rate) / f64::from(info.sample_rate)).max(1.0);
     let mut mp3_buf: Vec<u8> = Vec::new();
-    let mut total_out_frames: u64 = 0;
+    let mut total_frames: u64 = 0;
 
     for frame in stream {
-        let adapted = adapt_frame(&frame, in_channels, out_channels, in_sr, out_sr);
-        total_out_frames += adapted.frames as u64;
-        let required = mp3lame_encoder::max_required_buffer_size(adapted.frames);
-        mp3_buf.reserve(required);
+        let samples = adapt_channels(&frame.samples, frame.frames, in_channels, out_channels);
+        total_frames += frame.frames as u64;
+        let encoded_frames = (frame.frames as f64 * upsample).ceil() as usize;
+        mp3_buf.reserve(mp3lame_encoder::max_required_buffer_size(encoded_frames));
         if out_channels == 1 {
             encoder
-                .encode_to_vec(MonoPcm(adapted.samples.as_slice()), &mut mp3_buf)
+                .encode_to_vec(MonoPcm(samples.as_slice()), &mut mp3_buf)
                 .map_err(|e| AudioError::Encode(format!("encode: {e:?}")))?;
         } else {
             encoder
-                .encode_to_vec(InterleavedPcm(adapted.samples.as_slice()), &mut mp3_buf)
+                .encode_to_vec(InterleavedPcm(samples.as_slice()), &mut mp3_buf)
                 .map_err(|e| AudioError::Encode(format!("encode: {e:?}")))?;
         }
     }
@@ -68,7 +71,7 @@ pub fn encode_mp3<S: Iterator<Item = PcmFrame>>(
     out.sync_all().map_err(|e| AudioError::Io(e.to_string()))?;
     drop(out);
 
-    let src_duration = total_out_frames as f64 / out_sr as f64;
+    let src_duration = total_frames as f64 / f64::from(info.sample_rate);
     let dst_duration = SymphoniaDecoder::open(dst)?.info().duration_sec;
     let delta = dst_duration - src_duration;
     if delta.abs() > DURATION_DELTA_THRESHOLD_SEC {
@@ -112,29 +115,6 @@ fn parse_bitrate(s: &str) -> Result<Bitrate, AudioError> {
     }
 }
 
-struct AdaptedFrame {
-    samples: Vec<f32>,
-    frames: usize,
-}
-
-/// Adapt channel count and sample rate. Zero-cost pass-through when src == dst.
-fn adapt_frame(
-    frame: &PcmFrame,
-    in_channels: usize,
-    out_channels: usize,
-    in_sr: usize,
-    out_sr: usize,
-) -> AdaptedFrame {
-    let downmixed = adapt_channels(&frame.samples, frame.frames, in_channels, out_channels);
-    let samples = if in_sr == out_sr {
-        downmixed
-    } else {
-        resample_sinc(&downmixed, out_channels, in_sr, out_sr)
-    };
-    let frames = samples.len() / out_channels.max(1);
-    AdaptedFrame { samples, frames }
-}
-
 fn adapt_channels(
     samples: &[f32],
     frames: usize,
@@ -160,48 +140,6 @@ fn adapt_channels(
                     .copied()
                     .unwrap_or(0.0),
             );
-        }
-    }
-    v
-}
-
-/// Hann-windowed sinc, 8 zero-crossings. Fine for narration-band rates.
-fn resample_sinc(input: &[f32], channels: usize, in_sr: usize, out_sr: usize) -> Vec<f32> {
-    const HALF: i32 = 8;
-    let channels = channels.max(1);
-    let in_frames = input.len() / channels;
-    let ratio = out_sr as f64 / in_sr as f64;
-    let out_frames = ((in_frames as f64) * ratio).round() as usize;
-    let mut v = vec![0.0f32; out_frames * channels];
-    for i in 0..out_frames {
-        let src_pos = i as f64 / ratio;
-        let center = src_pos.floor() as i32;
-        let frac = src_pos - f64::from(center);
-        for c in 0..channels {
-            let mut acc = 0.0f64;
-            let mut wsum = 0.0f64;
-            for tap in -HALF..=HALF {
-                let idx = center + tap;
-                if idx < 0 || (idx as usize) >= in_frames {
-                    continue;
-                }
-                let x = f64::from(tap) - frac;
-                let sinc = if x.abs() < 1e-12 {
-                    1.0
-                } else {
-                    let pi_x = std::f64::consts::PI * x;
-                    pi_x.sin() / pi_x
-                };
-                let window = 0.5 + 0.5 * (std::f64::consts::PI * x / f64::from(HALF)).cos();
-                let w = sinc * window;
-                acc += w * f64::from(input[idx as usize * channels + c]);
-                wsum += w;
-            }
-            v[i * channels + c] = if wsum.abs() > 1e-12 {
-                (acc / wsum) as f32
-            } else {
-                0.0
-            };
         }
     }
     v
@@ -308,25 +246,82 @@ mod tests {
 
     #[test]
     fn stereo_to_mono_averages_channels() {
-        let frame = PcmFrame {
-            samples: vec![1.0, -1.0, 0.5, 0.5],
-            frames: 2,
+        let out = adapt_channels(&[1.0, -1.0, 0.5, 0.5], 2, 2, 1);
+        assert_eq!(out, [0.0, 0.5]);
+    }
+
+    /// Encode a half-scale tone in decoder-sized packets, then split the decoded
+    /// left channel into the RMS of the tone itself and of everything else.
+    fn tone_and_residual_rms(freq: f64, in_sr: u32, enc: &EncoderSettings) -> (f64, f64) {
+        const PACKET: usize = 1024;
+        const SECONDS: usize = 10;
+        let w = std::f64::consts::TAU * freq / f64::from(in_sr);
+        let packets = (in_sr as usize * SECONDS / PACKET) as u32;
+        let stream = (0..packets).map(|p| PcmFrame {
+            samples: (0..PACKET)
+                .map(|i| (0.5 * (w * (p as usize * PACKET + i) as f64).sin()) as f32)
+                .collect(),
+            frames: PACKET,
+        });
+        let info = StreamInfo {
+            sample_rate: in_sr,
+            channels: 1,
+            duration_sec: f64::from(packets) * PACKET as f64 / f64::from(in_sr),
+            codec: "pcm",
         };
-        let out = adapt_frame(&frame, 2, 1, 22_050, 22_050);
-        assert_eq!(out.frames, 2);
-        assert!((out.samples[0] - 0.0).abs() < 1e-6);
-        assert!((out.samples[1] - 0.5).abs() < 1e-6);
+        let dir = tempdir().expect("tmp");
+        let dst = dir.path().join("tone.mp3");
+        let report = encode_mp3(stream, &info, &dst, enc).expect("encode");
+        assert!((report.src_duration_sec - info.duration_sec).abs() < 1e-6);
+        assert!(report.delta_sec.abs() < 0.2, "delta {}", report.delta_sec);
+
+        let (out, pcm) = decode_all(&dst);
+        assert_eq!(out.sample_rate, enc.sample_rate);
+        let mono: Vec<f64> = pcm
+            .iter()
+            .step_by(out.channels as usize)
+            .map(|&s| f64::from(s))
+            .collect();
+        let edge = enc.sample_rate as usize / 2;
+        let mid = &mono[edge..mono.len() - edge];
+        let w = std::f64::consts::TAU * freq / f64::from(enc.sample_rate);
+        let n = mid.len() as f64;
+        let (mut re, mut im, mut power) = (0.0, 0.0, 0.0);
+        for (i, s) in mid.iter().enumerate() {
+            let (sin, cos) = (w * i as f64).sin_cos();
+            re += s * cos;
+            im += s * sin;
+            power += s * s;
+        }
+        let tone = 2.0 * (re * re + im * im) / (n * n);
+        (tone.sqrt(), (power / n - tone).max(0.0).sqrt())
     }
 
     #[test]
-    fn sinc_resample_holds_dc() {
-        let frame = PcmFrame {
-            samples: vec![0.25; 200],
-            frames: 100,
-        };
-        let out = adapt_frame(&frame, 2, 2, 44_100, 22_050);
-        assert!(out.frames > 40);
-        let mean = out.samples.iter().sum::<f32>() / out.samples.len() as f32;
-        assert!((mean - 0.25).abs() < 0.02, "dc mean {mean}");
+    fn downsampling_removes_tones_above_output_nyquist() {
+        let (tone, rest) = tone_and_residual_rms(15_000.0, 44_100, &EncoderSettings::default());
+        let rms = tone.hypot(rest);
+        assert!(rms < 0.005, "15 kHz aliased through at rms {rms}");
+    }
+
+    #[test]
+    fn resampled_tone_stays_clean_across_packets() {
+        for (in_sr, sample_rate) in [
+            (44_100, 22_050),
+            (48_000, 22_050),
+            (44_100, 16_000),
+            (16_000, 22_050),
+        ] {
+            let enc = EncoderSettings {
+                sample_rate,
+                ..EncoderSettings::default()
+            };
+            let (tone, rest) = tone_and_residual_rms(1_000.0, in_sr, &enc);
+            assert!(tone > 0.33, "{in_sr} -> {sample_rate}: tone rms {tone}");
+            assert!(
+                rest < 0.001,
+                "{in_sr} -> {sample_rate}: residual rms {rest}"
+            );
+        }
     }
 }
