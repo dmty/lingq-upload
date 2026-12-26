@@ -18,15 +18,21 @@ use percent_encoding::percent_decode_str;
 use tauri::http::{header, Request, Response, StatusCode};
 use tauri::{Runtime, UriSchemeContext};
 
-/// Cap on the byte count served in a single non-ranged response.
-/// Browsers always send Range for media, so this only bounds an
-/// accidental misuse — keeps a 1 GB audiobook from being slurped into RAM.
-const MAX_FULL_BYTES: u64 = 16 * 1024 * 1024;
+/// Cap on the bytes served when the request names no end (`bytes=N-`, or no
+/// Range at all), so such a request cannot slurp a 1 GB audiobook into RAM.
+///
+/// Explicit ranges must be served in full: WebKit reads an MP4 sample table in
+/// one request (18 MB for a 30 h book) and fails the load on a shorter reply.
+const MAX_IMPLICIT_BYTES: u64 = 16 * 1024 * 1024;
 
 pub fn handler<R: Runtime>(
     _ctx: UriSchemeContext<'_, R>,
     req: Request<Vec<u8>>,
 ) -> Response<Vec<u8>> {
+    serve(&req)
+}
+
+fn serve(req: &Request<Vec<u8>>) -> Response<Vec<u8>> {
     let uri = req.uri();
     let raw_path = uri.path().trim_start_matches('/');
     let decoded = percent_decode_str(raw_path)
@@ -49,41 +55,35 @@ pub fn handler<R: Runtime>(
         .and_then(|v| v.to_str().ok())
         .and_then(parse_range);
 
-    if let Some((start, end_opt)) = range {
-        if start >= size {
-            return Response::builder()
-                .status(StatusCode::RANGE_NOT_SATISFIABLE)
-                .header(header::CONTENT_RANGE, format!("bytes */{size}"))
-                .body(Vec::new())
-                .expect("static response");
-        }
-        let end = end_opt.unwrap_or(size - 1).min(size - 1);
-        let len = end - start + 1;
-        let mut buf = vec![0u8; len as usize];
-        if file.seek(SeekFrom::Start(start)).is_err() || file.read_exact(&mut buf).is_err() {
-            return error(StatusCode::INTERNAL_SERVER_ERROR, "read failed");
-        }
+    let start = range.map_or(0, |(start, _)| start);
+    if range.is_some() && start >= size {
         return Response::builder()
-            .status(StatusCode::PARTIAL_CONTENT)
-            .header(header::CONTENT_TYPE, mime)
-            .header(header::ACCEPT_RANGES, "bytes")
-            .header(header::CONTENT_RANGE, format!("bytes {start}-{end}/{size}"))
-            .header(header::CONTENT_LENGTH, len.to_string())
-            .body(buf)
+            .status(StatusCode::RANGE_NOT_SATISFIABLE)
+            .header(header::CONTENT_RANGE, format!("bytes */{size}"))
+            .body(Vec::new())
             .expect("static response");
     }
-
-    // No Range header — return a header probe with capped body.
-    let len = min(size, MAX_FULL_BYTES);
+    let available = size - start;
+    let len = match range {
+        Some((_, Some(end))) => min(end - start, available - 1) + 1,
+        _ => min(available, MAX_IMPLICIT_BYTES),
+    };
     let mut buf = vec![0u8; len as usize];
-    let _ = file.read_exact(&mut buf);
-    Response::builder()
-        .status(StatusCode::OK)
+    if file.seek(SeekFrom::Start(start)).is_err() || file.read_exact(&mut buf).is_err() {
+        return error(StatusCode::INTERNAL_SERVER_ERROR, "read failed");
+    }
+
+    let mut response = Response::builder()
         .header(header::CONTENT_TYPE, mime)
         .header(header::ACCEPT_RANGES, "bytes")
-        .header(header::CONTENT_LENGTH, size.to_string())
-        .body(buf)
-        .expect("static response")
+        .header(header::CONTENT_LENGTH, len.to_string());
+    if range.is_some() || len < size {
+        let end = start + len - 1;
+        response = response
+            .status(StatusCode::PARTIAL_CONTENT)
+            .header(header::CONTENT_RANGE, format!("bytes {start}-{end}/{size}"));
+    }
+    response.body(buf).expect("static response")
 }
 
 fn parse_range(value: &str) -> Option<(u64, Option<u64>)> {
@@ -127,7 +127,69 @@ fn error(status: StatusCode, msg: &'static str) -> Response<Vec<u8>> {
 
 #[cfg(test)]
 mod tests {
-    use super::parse_range;
+    use super::*;
+
+    /// Serve a sparse file of `size` bytes and return the status, Content-Range,
+    /// Content-Length and body length.
+    fn get(size: u64, range: Option<&str>) -> (u16, Option<String>, Option<u64>, u64) {
+        let file = tempfile::NamedTempFile::new().expect("tmp");
+        file.as_file().set_len(size).expect("set_len");
+        let path = file
+            .path()
+            .to_str()
+            .expect("utf-8 path")
+            .replace('/', "%2F");
+        let mut req = Request::builder().uri(format!("audio://localhost/{path}"));
+        if let Some(range) = range {
+            req = req.header(header::RANGE, range);
+        }
+        let res = serve(&req.body(Vec::new()).expect("request"));
+        let text = |name| {
+            let value = res.headers().get(name)?;
+            Some(value.to_str().expect("ascii").to_owned())
+        };
+        (
+            res.status().as_u16(),
+            text(header::CONTENT_RANGE),
+            text(header::CONTENT_LENGTH).map(|v| v.parse().expect("number")),
+            res.body().len() as u64,
+        )
+    }
+
+    const BIG: u64 = MAX_IMPLICIT_BYTES + 10;
+
+    #[test]
+    fn caps_requests_that_name_no_end() {
+        let range = |start: u64, end: u64| Some(format!("bytes {start}-{end}/{BIG}"));
+        let cap = MAX_IMPLICIT_BYTES;
+        let first = (206, range(0, cap - 1), Some(cap), cap);
+        assert_eq!(get(BIG, Some("bytes=0-")), first);
+        assert_eq!(get(BIG, None), first);
+        let rest = get(BIG, Some(&format!("bytes={cap}-")));
+        assert_eq!(rest, (206, range(cap, BIG - 1), Some(10), 10));
+    }
+
+    #[test]
+    fn serves_explicit_ranges_in_full() {
+        let last = BIG - 1;
+        let whole = (206, Some(format!("bytes 0-{last}/{BIG}")), Some(BIG), BIG);
+        assert_eq!(get(BIG, Some(&format!("bytes=0-{last}"))), whole);
+        assert_eq!(get(BIG, Some("bytes=0-99999999999")), whole);
+    }
+
+    #[test]
+    fn serves_small_files_whole_without_a_range() {
+        assert_eq!(get(100, None), (200, None, Some(100), 100));
+        assert_eq!(get(100, Some("bytes=10-5")), (200, None, Some(100), 100));
+        assert_eq!(get(0, None), (200, None, Some(0), 0));
+    }
+
+    #[test]
+    fn rejects_ranges_past_the_end() {
+        let (status, range, ..) = get(100, Some("bytes=100-"));
+        assert_eq!((status, range.as_deref()), (416, Some("bytes */100")));
+        assert_eq!(get(0, Some("bytes=0-")).0, 416);
+    }
 
     #[test]
     fn parse_range_accepts_closed_and_open_ranges() {
