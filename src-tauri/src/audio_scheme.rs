@@ -96,6 +96,9 @@ fn parse_range(value: &str) -> Option<(u64, Option<u64>)> {
     } else {
         Some(end_s.parse().ok()?)
     };
+    if end.is_some_and(|end| end < start) {
+        return None;
+    }
     Some((start, end))
 }
 
@@ -120,4 +123,21 @@ fn error(status: StatusCode, msg: &'static str) -> Response<Vec<u8>> {
         .header(header::CONTENT_TYPE, "text/plain")
         .body(msg.as_bytes().to_vec())
         .expect("static response")
+}
+
+#[cfg(test)]
+mod tests {
+    use super::parse_range;
+
+    #[test]
+    fn parse_range_accepts_closed_and_open_ranges() {
+        assert_eq!(parse_range("bytes=0-1"), Some((0, Some(1))));
+        assert_eq!(parse_range("bytes=5-5"), Some((5, Some(5))));
+        assert_eq!(parse_range("bytes=10-"), Some((10, None)));
+    }
+
+    #[test]
+    fn parse_range_ignores_inverted_range() {
+        assert_eq!(parse_range("bytes=10-5"), None);
+    }
 }
