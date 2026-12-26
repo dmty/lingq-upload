@@ -110,7 +110,9 @@ jobs:
 
       - name: cargo clippy
         working-directory: src-tauri
-        run: cargo clippy --locked -- -D warnings
+        run: cargo clippy --locked
+        env:
+          CARGO_BUILD_WARNINGS: deny
 
   linux-smoke:
     name: linux smoke (bindings + cargo build)
