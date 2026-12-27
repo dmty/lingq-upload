@@ -36,7 +36,12 @@ yanked = "warn"
 # in by urlpattern, etc.) is unactionable here. Vulnerability advisories
 # still hard-deny regardless of where they sit in the dep tree.
 unmaintained = "workspace"
-ignore = []
+ignore = [
+    # zbus 5 is Linux-only and arrives through tauri-plugin-opener, which has no
+    # release on the patched zbus 6. Only its `reveal_item_in_dir` touches D-Bus,
+    # and this app never calls it. Drop once the plugin moves to zbus >= 6.9.
+    { id = "RUSTSEC-2026-0724", reason = "unreachable; no patched tauri-plugin-opener release" },
+]
 
 # ---------------------------------------------------------------------------
 # licenses: SPDX allowlist. Anything outside this list fails the build.
