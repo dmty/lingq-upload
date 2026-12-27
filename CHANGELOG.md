@@ -1,5 +1,24 @@
 # Changelog
 
+## [0.7.0](https://github.com/dmty/lingq-upload/compare/v0.6.0...v0.7.0) (2026-12-27)
+
+
+### Features
+
+* read the LingQ avatar URL from the account profile ([15c25b6](https://github.com/dmty/lingq-upload/commit/15c25b6b0fe3e324f0276085aceddebfb273e297))
+* show the LingQ account and a settings button at the foot of the sidebar ([27d1f61](https://github.com/dmty/lingq-upload/commit/27d1f61884ab3af6af376e6364341f9b8bfc6d89))
+
+
+### Bug Fixes
+
+* cap open-ended audio scheme responses and report partial bodies as partial ([7341ba9](https://github.com/dmty/lingq-upload/commit/7341ba93b841f663385c838c55cb33f5a2a510a9))
+* draw the sidebar settings icon as a cog ([4f21d18](https://github.com/dmty/lingq-upload/commit/4f21d1890e1949d0200206ffd146a4d47ad4c355))
+* fetch the LingQ profile from endpoints that exist and read its photo ([3c4c791](https://github.com/dmty/lingq-upload/commit/3c4c7911e1424545353dd05d1e5ba0261f9342b3))
+* ignore inverted byte ranges on the audio scheme instead of panicking ([a173847](https://github.com/dmty/lingq-upload/commit/a17384794de1e505490018710a89f0410e822e42))
+* recover the account store after another window clears it and harden avatar URLs ([23d79f9](https://github.com/dmty/lingq-upload/commit/23d79f97722b53eba599065b95a0e7b64dce6045))
+* resample through LAME to stop aliasing and packet-boundary sample loss ([0669563](https://github.com/dmty/lingq-upload/commit/0669563b495737fc1ce139de5320c3faa07b024b))
+* update dependencies with security advisories ([58f8173](https://github.com/dmty/lingq-upload/commit/58f8173a1f091c84cd9084a97b1fc8c31b84c3c0))
+
 ## [0.6.0](https://github.com/dmty/lingq-upload/compare/v0.5.0...v0.6.0) (2026-11-12)
 
 
