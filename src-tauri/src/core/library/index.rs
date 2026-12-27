@@ -4,7 +4,7 @@ use std::fs;
 use std::io::Write;
 use std::path::{Path, PathBuf};
 
-use chrono::{DateTime, Utc};
+use jiff::Timestamp;
 use serde::{Deserialize, Serialize};
 use specta::Type;
 use thiserror::Error;
@@ -36,7 +36,8 @@ pub struct LibraryEntry {
     pub language: String,
     pub completed_lesson_count: usize,
     pub receipt_count: usize,
-    pub mtime: Option<DateTime<Utc>>,
+    #[specta(type = Option<String>)]
+    pub mtime: Option<Timestamp>,
     #[serde(default)]
     pub cover_path: Option<PathBuf>,
     #[serde(default)]
@@ -46,7 +47,8 @@ pub struct LibraryEntry {
     #[serde(default)]
     pub lingq_collection_id: Option<i64>,
     #[serde(default)]
-    pub last_activity_at: Option<DateTime<Utc>>,
+    #[specta(type = Option<String>)]
+    pub last_activity_at: Option<Timestamp>,
     #[serde(default)]
     pub status: LibraryStatus,
     #[serde(default)]
@@ -56,7 +58,8 @@ pub struct LibraryEntry {
 #[derive(Debug, Clone, Serialize, Deserialize, Type, PartialEq)]
 pub struct LibraryIndex {
     pub schema_version: u32,
-    pub generated_at: DateTime<Utc>,
+    #[specta(type = String)]
+    pub generated_at: Timestamp,
     pub entries: Vec<LibraryEntry>,
 }
 
@@ -117,7 +120,7 @@ pub fn rebuild_with_status(
         .collect();
     Ok(LibraryIndex {
         schema_version: INDEX_SCHEMA_V1,
-        generated_at: Utc::now(),
+        generated_at: Timestamp::now(),
         entries,
     })
 }
@@ -255,7 +258,7 @@ mod tests {
             track_index: Some(idx),
             lesson_id: Some(100 + idx as i64),
             degraded,
-            uploaded_at: Some(Utc::now()),
+            uploaded_at: Some(Timestamp::now()),
         }
     }
 
@@ -312,7 +315,7 @@ mod tests {
     #[test]
     fn status_idle_when_no_receipts_and_no_audio() {
         let mut p = base();
-        p.confirmed_at = Some(Utc::now());
+        p.confirmed_at = Some(Timestamp::now());
         let (s, _) = derive_status(&p, false, 0);
         assert_eq!(s, LibraryStatus::Idle);
     }
@@ -329,7 +332,7 @@ mod tests {
     fn confirmed_empty_project_is_idle() {
         let id = ProjectId::from_title_author("T", "A");
         let mut p = Project::new_test(id, "T");
-        p.confirmed_at = Some(chrono::Utc::now());
+        p.confirmed_at = Some(jiff::Timestamp::now());
         let (status, _) = derive_status(&p, false, 0);
         assert_eq!(status, LibraryStatus::Idle);
     }

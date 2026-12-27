@@ -1,6 +1,6 @@
 use std::path::PathBuf;
 
-use chrono::{DateTime, Utc};
+use jiff::Timestamp;
 use serde::{Deserialize, Serialize};
 use specta::Type;
 use thiserror::Error;
@@ -78,7 +78,8 @@ pub struct MatcherDecision {
     pub track_count: usize,
     #[serde(default)]
     pub user_overrode: bool,
-    pub decided_at: DateTime<Utc>,
+    #[specta(type = String)]
+    pub decided_at: Timestamp,
     #[serde(default)]
     pub detection: Option<DetectionEvidence>,
 }
@@ -93,7 +94,8 @@ pub struct ChapterReceipt {
     #[serde(default)]
     pub degraded: bool,
     #[serde(default)]
-    pub uploaded_at: Option<DateTime<Utc>>,
+    #[specta(type = Option<String>)]
+    pub uploaded_at: Option<Timestamp>,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize, Type, PartialEq)]
@@ -124,11 +126,13 @@ pub struct Project {
     #[serde(default)]
     pub lingq_collection_id: Option<i64>,
     #[serde(default)]
-    pub last_activity_at: Option<DateTime<Utc>>,
+    #[specta(type = Option<String>)]
+    pub last_activity_at: Option<Timestamp>,
     #[serde(default)]
     pub stage: ProjectStage,
     #[serde(default)]
-    pub last_transition_at: Option<DateTime<Utc>>,
+    #[specta(type = Option<String>)]
+    pub last_transition_at: Option<Timestamp>,
     /// Chapter ids the user opted out of uploading. Replaced wholesale
     /// by `ProjectStore::set_selection`. A chapter already uploaded
     /// (carries a `lesson_id` in `receipts`) is not retroactively deleted
@@ -148,7 +152,8 @@ pub struct Project {
     #[serde(default)]
     pub mapping: Option<MappingState>,
     #[serde(default)]
-    pub confirmed_at: Option<DateTime<Utc>>,
+    #[specta(type = Option<String>)]
+    pub confirmed_at: Option<Timestamp>,
     /// User toggle: when true, the project's cover image is pushed to the
     /// LingQ collection on the next lesson upload. Default true.
     #[serde(default = "default_cover_use")]
@@ -232,7 +237,7 @@ impl Project {
         }
         if to != self.stage {
             self.stage = to;
-            self.last_transition_at = Some(Utc::now());
+            self.last_transition_at = Some(Timestamp::now());
         }
         Ok(())
     }
@@ -254,7 +259,8 @@ pub struct ProjectSummary {
     #[serde(default)]
     pub lingq_collection_id: Option<i64>,
     #[serde(default)]
-    pub last_activity_at: Option<DateTime<Utc>>,
+    #[specta(type = Option<String>)]
+    pub last_activity_at: Option<Timestamp>,
     #[serde(default)]
     pub queue_cursor: usize,
     #[serde(default)]
@@ -266,7 +272,8 @@ pub struct ProjectSummary {
     #[serde(default)]
     pub chapter_manifest_len: Option<usize>,
     #[serde(default)]
-    pub confirmed_at: Option<DateTime<Utc>>,
+    #[specta(type = Option<String>)]
+    pub confirmed_at: Option<Timestamp>,
 }
 
 impl From<&Project> for ProjectSummary {
@@ -367,6 +374,26 @@ mod confirmed_at_tests {
     use super::*;
     use crate::core::identity::ProjectId;
 
+    // Project files already on disk carry timestamps with 0, 3, 6 or 9
+    // fractional digits, including trailing zeros.
+    #[test]
+    fn stored_timestamps_load_at_every_precision() {
+        let id = ProjectId::from_title_author("T", "A");
+        let mut json = serde_json::to_value(Project::new_test(id, "T")).expect("serialize");
+        for (stored, nanos) in [
+            ("2026-12-26T09:48:03Z", 0),
+            ("2026-12-26T09:48:03.120Z", 120_000_000),
+            ("2026-12-26T09:48:03.632910Z", 632_910_000),
+            ("2026-12-26T09:48:03.632917001Z", 632_917_001),
+        ] {
+            json["confirmed_at"] = stored.into();
+            let p: Project = serde_json::from_value(json.clone()).expect("deserialize");
+            let at = p.confirmed_at.expect("confirmed_at");
+            assert_eq!(at.as_second(), 1_798_278_483, "{stored}");
+            assert_eq!(at.subsec_nanosecond(), nanos, "{stored}");
+        }
+    }
+
     #[test]
     fn new_test_defaults_confirmed_at_to_none() {
         let id = ProjectId::from_title_author("T", "A");
@@ -378,7 +405,7 @@ mod confirmed_at_tests {
     fn confirmed_at_round_trips_through_json() {
         let id = ProjectId::from_title_author("T", "A");
         let mut p = Project::new_test(id, "T");
-        let now = chrono::Utc::now();
+        let now = jiff::Timestamp::now();
         p.confirmed_at = Some(now);
         let json = serde_json::to_string(&p).unwrap();
         let back: Project = serde_json::from_str(&json).unwrap();
@@ -401,7 +428,7 @@ mod confirmed_at_tests {
     fn summary_carries_confirmed_at() {
         let id = ProjectId::from_title_author("T", "A");
         let mut p = Project::new_test(id, "T");
-        let now = chrono::Utc::now();
+        let now = jiff::Timestamp::now();
         p.confirmed_at = Some(now);
         let s: ProjectSummary = (&p).into();
         assert_eq!(s.confirmed_at, Some(now));
@@ -484,7 +511,7 @@ mod transcription_persistence_tests {
     fn consent_matches_only_the_same_provider() {
         let consent = TranscribeConsent {
             provider_id: TranscribeProviderId::Groq,
-            accepted_at: Utc::now(),
+            accepted_at: Timestamp::now(),
         };
 
         assert!(consent_matches(Some(&consent), TranscribeProviderId::Groq));

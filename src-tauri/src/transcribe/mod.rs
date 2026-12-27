@@ -1,6 +1,6 @@
 use std::path::Path;
 
-use chrono::{DateTime, Utc};
+use jiff::Timestamp;
 use futures::future::BoxFuture;
 use serde::{Deserialize, Serialize};
 use specta::Type;
@@ -152,7 +152,8 @@ pub enum TranscribeProviderId {
 #[derive(Clone, Debug, Serialize, Deserialize, Type, PartialEq)]
 pub struct TranscribeConsent {
     pub provider_id: TranscribeProviderId,
-    pub accepted_at: DateTime<Utc>,
+    #[specta(type = String)]
+    pub accepted_at: Timestamp,
 }
 
 pub fn consent_matches(
@@ -190,7 +191,8 @@ pub struct DetectionEvidence {
     pub confidence: f32,
     pub transcript_head_preview: Option<String>,
     pub transcript_tail_preview: Option<String>,
-    pub detected_at: DateTime<Utc>,
+    #[specta(type = String)]
+    pub detected_at: Timestamp,
     #[serde(default)]
     pub atom_starts: Vec<AtomStart>,
 }
@@ -213,7 +215,8 @@ pub struct DetectionPreview {
     pub confidence: f32,
     pub transcript_head_preview: Option<String>,
     pub transcript_tail_preview: Option<String>,
-    pub detected_at: DateTime<Utc>,
+    #[specta(type = String)]
+    pub detected_at: Timestamp,
     #[serde(default)]
     pub atom_starts: Vec<AtomStart>,
 }
@@ -365,7 +368,7 @@ async fn detect_start_offset_inner(
                 confidence: alignment.confidence,
                 transcript_head_preview: None,
                 transcript_tail_preview: None,
-                detected_at: Utc::now(),
+                detected_at: Timestamp::now(),
                 atom_starts: Vec::new(),
             },
         });
@@ -473,7 +476,7 @@ async fn detect_start_offset_inner(
                     confidence: (head_score + tail_score) * 0.5,
                     transcript_head_preview: bound_preview(Some(&head_text)),
                     transcript_tail_preview: bound_preview(Some(&tail_text)),
-                    detected_at: Utc::now(),
+                    detected_at: Timestamp::now(),
                     atom_starts: Vec::new(),
                 },
             })
@@ -701,7 +704,7 @@ fn compose_atom_result(
             confidence,
             transcript_head_preview: bound_preview(texts.first().and_then(|text| text.as_deref())),
             transcript_tail_preview: bound_preview(texts.last().and_then(|text| text.as_deref())),
-            detected_at: Utc::now(),
+            detected_at: Timestamp::now(),
             atom_starts,
         },
     }
@@ -813,7 +816,7 @@ mod evidence_tests {
             confidence: 0.9,
             transcript_head_preview: preview,
             transcript_tail_preview: None,
-            detected_at: Utc::now(),
+            detected_at: Timestamp::now(),
             atom_starts: Vec::new(),
         };
 

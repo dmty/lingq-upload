@@ -4,7 +4,7 @@ use lingq_upload_lib::core::audio::AbsorbPolicy;
 use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex};
 
-use chrono::Utc;
+use jiff::Timestamp;
 use mockito::{Matcher, Server, ServerGuard};
 use secrecy::SecretString;
 use tokio_util::sync::CancellationToken;
@@ -423,14 +423,14 @@ fn cmd_replay_receipts_returns_persisted_state() {
                 track_index: Some(0),
                 lesson_id: Some(11),
                 degraded: false,
-                uploaded_at: Some(Utc::now()),
+                uploaded_at: Some(Timestamp::now()),
             },
             ChapterReceipt {
                 chapter_index: 1,
                 track_index: Some(1),
                 lesson_id: Some(22),
                 degraded: true,
-                uploaded_at: Some(Utc::now()),
+                uploaded_at: Some(Timestamp::now()),
             },
         ],
         queue_cursor: 2,

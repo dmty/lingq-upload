@@ -11,7 +11,7 @@ use tauri::AppHandle;
 use tokio_util::sync::CancellationToken;
 use uuid::Uuid;
 
-use chrono::{DateTime, Utc};
+use jiff::Timestamp;
 
 use super::{app_data_dir, parse_lang};
 use crate::core::identity::ProjectId;
@@ -31,7 +31,8 @@ pub struct ReceiptSnapshot {
     pub chapter_index: usize,
     pub lesson_id: Option<i64>,
     pub degraded: bool,
-    pub uploaded_at: Option<DateTime<Utc>>,
+    #[specta(type = Option<String>)]
+    pub uploaded_at: Option<Timestamp>,
 }
 
 /// Tauri-free core of [`cmd_replay_receipts`]. Returns receipts in chapter
@@ -298,7 +299,7 @@ mod start_guard_tests {
         let mut p = Project::new_test(id, "T");
         p.receipts = receipts;
         if confirmed {
-            p.confirmed_at = Some(chrono::Utc::now());
+            p.confirmed_at = Some(jiff::Timestamp::now());
         }
         p
     }

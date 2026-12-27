@@ -8,8 +8,8 @@ use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::{Arc, Mutex};
 
-use chrono::Utc;
 use futures::future::BoxFuture;
+use jiff::Timestamp;
 use lingq_upload_lib::commands::jobs::JobCancelMap;
 use lingq_upload_lib::commands::transcribe::{
     detect_start_offset_impl, detection_availability_impl, detection_provider_factory,
@@ -255,7 +255,7 @@ pub async fn backend_fixture(store_kind: StoreKind) -> BackendFixture {
     project.sources.audio = Some(AudioSource::Folder(audio_dir));
     project.transcribe_consent = Some(TranscribeConsent {
         provider_id: TranscribeProviderId::Groq,
-        accepted_at: Utc::now(),
+        accepted_at: Timestamp::now(),
     });
 
     let store_dir = tempfile::tempdir().unwrap();

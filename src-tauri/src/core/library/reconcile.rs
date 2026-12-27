@@ -95,7 +95,7 @@ pub async fn reconcile(
 
     let idx = LibraryIndex {
         schema_version: INDEX_SCHEMA_V1,
-        generated_at: chrono::Utc::now(),
+        generated_at: jiff::Timestamp::now(),
         entries: store
             .list()?
             .into_iter()

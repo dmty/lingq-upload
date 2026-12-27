@@ -553,7 +553,7 @@ async cmdSetCoverUse(projectId: ProjectId, value: boolean) : Promise<Result<null
 },
 /**
  * Mark the chapter↔track mapping as user-confirmed. Sets
- * `confirmed_at = Some(Utc::now())`. Idempotent — re-confirming
+ * `confirmed_at = Some(Timestamp::now())`. Idempotent — re-confirming
  * overwrites the timestamp.
  */
 async cmdConfirmMapping(projectId: ProjectId) : Promise<Result<null, AppError>> {

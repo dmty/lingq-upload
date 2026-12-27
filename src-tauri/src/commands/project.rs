@@ -447,7 +447,7 @@ pub async fn cmd_set_cover_use(
 }
 
 /// Mark the chapter↔track mapping as user-confirmed. Sets
-/// `confirmed_at = Some(Utc::now())`. Idempotent — re-confirming
+/// `confirmed_at = Some(Timestamp::now())`. Idempotent — re-confirming
 /// overwrites the timestamp.
 #[tauri::command]
 #[specta::specta]
@@ -469,7 +469,7 @@ pub fn confirm_mapping_impl(
         .update(project_id, &mut |p| {
             if p.mapping.is_some() {
                 had_mapping = true;
-                p.confirmed_at = Some(chrono::Utc::now());
+                p.confirmed_at = Some(jiff::Timestamp::now());
             }
         })
         .map_err(|e| match e {

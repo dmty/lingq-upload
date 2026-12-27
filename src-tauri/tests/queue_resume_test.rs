@@ -2,7 +2,7 @@ use lingq_upload_lib::core::audio::AbsorbPolicy;
 use std::path::PathBuf;
 use std::sync::Arc;
 
-use chrono::Utc;
+use jiff::Timestamp;
 use lingq_upload_lib::core::identity::ProjectId;
 use lingq_upload_lib::core::matcher::{MismatchCondition, MismatchResponse};
 use lingq_upload_lib::core::project::{
@@ -56,7 +56,7 @@ fn done_receipt(i: usize) -> ChapterReceipt {
         track_index: Some(i),
         lesson_id: Some(100 + i as i64),
         degraded: false,
-        uploaded_at: Some(Utc::now()),
+        uploaded_at: Some(Timestamp::now()),
     }
 }
 
@@ -134,7 +134,7 @@ fn rebuild_pending_re_enqueues_decided_but_unstarted_projects() {
         chapter_count: 5,
         track_count: 6,
         user_overrode: false,
-        decided_at: Utc::now(),
+        decided_at: Timestamp::now(),
         detection: None,
     });
     let untouched = project("Untouched", vec![]);

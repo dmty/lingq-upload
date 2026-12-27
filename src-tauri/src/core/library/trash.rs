@@ -8,7 +8,7 @@ use std::fs;
 use std::path::{Path, PathBuf};
 use std::time::{SystemTime, UNIX_EPOCH};
 
-use chrono::{DateTime, Utc};
+use jiff::Timestamp;
 use serde::{Deserialize, Serialize};
 use specta::Type;
 
@@ -25,7 +25,8 @@ pub struct TrashEntry {
     pub project_id: ProjectId,
     pub title: String,
     pub language: String,
-    pub trashed_at: DateTime<Utc>,
+    #[specta(type = String)]
+    pub trashed_at: Timestamp,
 }
 
 fn projects_dir(root: &Path) -> PathBuf {
@@ -43,12 +44,12 @@ fn now_unix() -> Result<i64, LibraryError> {
         .map_err(|_| LibraryError::Io("system clock before unix epoch".into()))
 }
 
-fn dir_modified(dir: &Path) -> Result<DateTime<Utc>, LibraryError> {
+fn dir_modified(dir: &Path) -> Result<Timestamp, LibraryError> {
     let meta = fs::metadata(dir).map_err(|e| LibraryError::Io(e.to_string()))?;
     let modified = meta
         .modified()
         .map_err(|e| LibraryError::Io(e.to_string()))?;
-    Ok(DateTime::<Utc>::from(modified))
+    Timestamp::try_from(modified).map_err(|e| LibraryError::Io(e.to_string()))
 }
 
 pub fn trash_project(
@@ -82,7 +83,7 @@ pub fn trash_project(
     }
     fs::rename(&src, &dst).map_err(|e| LibraryError::Io(e.to_string()))?;
 
-    let trashed_at = dir_modified(&dst).unwrap_or_else(|_| Utc::now());
+    let trashed_at = dir_modified(&dst).unwrap_or_else(|_| Timestamp::now());
     Ok(TrashEntry {
         trash_id,
         project_id: project.id,

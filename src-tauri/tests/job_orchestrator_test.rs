@@ -5,7 +5,7 @@ use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
-use chrono::Utc;
+use jiff::Timestamp;
 use mockito::{Matcher, Server, ServerGuard};
 use secrecy::SecretString;
 use tokio_util::sync::CancellationToken;
@@ -226,7 +226,7 @@ async fn stale_detected_range_emits_terminal_failure() {
                 chapter_count: 3,
                 track_count: 3,
                 user_overrode: false,
-                decided_at: Utc::now(),
+                decided_at: Timestamp::now(),
                 detection: Some(DetectionEvidence {
                     provider_id: None,
                     align_source: AlignSource::Title,
@@ -237,7 +237,7 @@ async fn stale_detected_range_emits_terminal_failure() {
                     confidence: 1.0,
                     transcript_head_preview: None,
                     transcript_tail_preview: None,
-                    detected_at: Utc::now(),
+                    detected_at: Timestamp::now(),
                     atom_starts: Vec::new(),
                 }),
             });
@@ -547,7 +547,7 @@ async fn resume_skips_chapters_already_uploaded() {
         track_index: Some(0),
         lesson_id: Some(999),
         degraded: false,
-        uploaded_at: Some(Utc::now()),
+        uploaded_at: Some(Timestamp::now()),
     });
     project.queue_cursor = 1;
     project.completed_lesson_ids.push(999);
@@ -605,7 +605,7 @@ async fn pair_accept_uploads_leftover_tracks_as_audio_only() {
         chapter_count: 2,
         track_count: 4,
         user_overrode: false,
-        decided_at: Utc::now(),
+        decided_at: Timestamp::now(),
         detection: None,
     });
     fixture.store.put(&project).unwrap();

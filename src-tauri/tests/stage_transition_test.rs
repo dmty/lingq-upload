@@ -3,7 +3,7 @@
 use lingq_upload_lib::core::audio::AbsorbPolicy;
 use std::path::PathBuf;
 
-use chrono::{TimeZone, Utc};
+use jiff::Timestamp;
 use lingq_upload_lib::core::identity::ProjectId;
 use lingq_upload_lib::core::job::next_stage;
 use lingq_upload_lib::core::project::{
@@ -82,7 +82,7 @@ fn advance_backward_returns_stage_error() {
 
 #[test]
 fn advance_same_stage_is_noop_and_does_not_restamp() {
-    let stamped = Utc.with_ymd_and_hms(2025, 1, 2, 3, 4, 5).unwrap();
+    let stamped = "2025-01-02T03:04:05Z".parse::<Timestamp>().unwrap();
     let mut p = sample("Same", ProjectStage::Parsed);
     p.last_transition_at = Some(stamped);
 

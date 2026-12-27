@@ -4,7 +4,7 @@
 use lingq_upload_lib::core::audio::AbsorbPolicy;
 use std::path::PathBuf;
 
-use chrono::Utc;
+use jiff::Timestamp;
 use lingq_upload_lib::core::identity::ProjectId;
 use lingq_upload_lib::core::library::{
     list_trash, purge_project, rebuild_with_status, restore_project, trash_project, LibraryStatus,
@@ -80,13 +80,13 @@ fn full_shape_round_trips_equal() {
         index: Some(2.0),
     });
     p.lingq_collection_id = Some(42);
-    p.last_activity_at = Some(Utc::now());
+    p.last_activity_at = Some(Timestamp::now());
     p.receipts.push(ChapterReceipt {
         chapter_index: 0,
         track_index: Some(0),
         lesson_id: Some(1),
         degraded: false,
-        uploaded_at: Some(Utc::now()),
+        uploaded_at: Some(Timestamp::now()),
     });
     let json = serde_json::to_string(&p).unwrap();
     let back: Project = serde_json::from_str(&json).unwrap();

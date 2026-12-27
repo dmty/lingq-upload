@@ -8,7 +8,7 @@
 use lingq_upload_lib::core::audio::AbsorbPolicy;
 use std::path::PathBuf;
 
-use chrono::Utc;
+use jiff::Timestamp;
 use lingq_upload_lib::core::identity::ProjectId;
 use lingq_upload_lib::core::project::{
     ChapterReceipt, Project, ProjectSettings, ProjectSources, SCHEMA_V1,
@@ -38,7 +38,7 @@ fn sample_with(id: ProjectId, title: &str) -> Project {
             track_index: Some(0),
             lesson_id: Some(42),
             degraded: true,
-            uploaded_at: Some(Utc::now()),
+            uploaded_at: Some(Timestamp::now()),
         }],
         queue_cursor: 1,
         completed_lesson_ids: vec![42],

@@ -3,7 +3,7 @@ use std::path::Path;
 use std::sync::Arc;
 use std::time::Duration;
 
-use chrono::Utc;
+use jiff::Timestamp;
 use secrecy::SecretString;
 use serde::{Deserialize, Serialize};
 use specta::Type;
@@ -467,7 +467,7 @@ pub async fn confirm_detected_range_impl(
             .await
             .map_err(stale_text_source)?
     };
-    let now = Utc::now();
+    let now = Timestamp::now();
     let evidence = DetectionEvidence {
         provider_id: preview.provider_id,
         align_source: preview.align_source,
@@ -837,7 +837,7 @@ fn accept_transcribe_consent(
     validate_provider(provider_id)?;
     let consent = TranscribeConsent {
         provider_id,
-        accepted_at: Utc::now(),
+        accepted_at: Timestamp::now(),
     };
     store
         .update(project_id, &mut |project| {
@@ -885,11 +885,11 @@ mod tests {
         let id = ProjectId::from_title_author("Consent", "Author");
         let project = Project::new_test(id.clone(), "Consent");
         store.put(&project).unwrap();
-        let before = chrono::Utc::now();
+        let before = jiff::Timestamp::now();
 
         accept_transcribe_consent(&store, &id, TranscribeProviderId::OpenAi).unwrap();
 
-        let after = chrono::Utc::now();
+        let after = jiff::Timestamp::now();
         let saved = store.get(&id).unwrap().unwrap();
         let consent = saved.transcribe_consent.clone().unwrap();
         assert_eq!(consent.provider_id, TranscribeProviderId::OpenAi);

@@ -8,7 +8,7 @@ use std::collections::HashSet;
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
-use chrono::Utc;
+use jiff::Timestamp;
 use tokio_util::sync::CancellationToken;
 
 use crate::core::audio::{self, AudioTrack, ChapterAtom, EncoderSettings};
@@ -273,7 +273,7 @@ pub async fn run_project_job(
     if project.lingq_collection_id != Some(collection.0) {
         project = persist_with(store.as_ref(), &project_id, &mut |p| {
             p.lingq_collection_id = Some(collection.0);
-            p.last_activity_at = Some(Utc::now());
+            p.last_activity_at = Some(Timestamp::now());
         })?;
     }
 
@@ -405,7 +405,7 @@ pub async fn run_project_job(
             track_index: step.track_index,
             lesson_id: Some(lesson_id),
             degraded: step.degraded,
-            uploaded_at: Some(Utc::now()),
+            uploaded_at: Some(Timestamp::now()),
         };
         let slot_idx = project
             .receipts
@@ -430,7 +430,7 @@ pub async fn run_project_job(
         // put persists them. completed_lesson_ids is rebuilt from receipts at
         // end-of-loop so it never drifts from the receipt truth.
         project.queue_cursor = step.chapter_index + 1;
-        project.last_activity_at = Some(Utc::now());
+        project.last_activity_at = Some(Timestamp::now());
 
         sink.chapter_done(step.chapter_index, lesson_id, step.degraded);
         let pct = (step_pos as f32 + 1.0) / total.max(1) as f32;
@@ -1662,7 +1662,7 @@ mod tests {
             track_index: Some(chapter_index),
             lesson_id: Some(1000 + chapter_index as i64),
             degraded: false,
-            uploaded_at: Some(Utc::now()),
+            uploaded_at: Some(Timestamp::now()),
         }
     }
 
@@ -1739,7 +1739,7 @@ mod tests {
             chapter_count: eligible.len(),
             track_count: 1,
             user_overrode: false,
-            decided_at: Utc::now(),
+            decided_at: Timestamp::now(),
             detection: None,
         };
         let tracks = vec![track(0, "/x/a.mp3")];
@@ -2034,7 +2034,7 @@ mod tests {
             chapter_count: chapters.len(),
             track_count: tracks.len(),
             user_overrode: false,
-            decided_at: Utc::now(),
+            decided_at: Timestamp::now(),
             detection: None,
         };
 
@@ -2243,7 +2243,7 @@ mod tests {
             chapter_count: chapters.len(),
             track_count: tracks.len(),
             user_overrode: false,
-            decided_at: Utc::now(),
+            decided_at: Timestamp::now(),
             detection: None,
         };
 
@@ -2331,7 +2331,7 @@ mod tests {
             chapter_count: 3,
             track_count: 2,
             user_overrode: false,
-            decided_at: Utc::now(),
+            decided_at: Timestamp::now(),
             detection: None,
         });
         project.mapping = Some(MappingState {

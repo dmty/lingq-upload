@@ -4,8 +4,8 @@ use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::{Arc, Mutex};
 
-use chrono::{Duration as ChronoDuration, Utc};
 use futures::future::BoxFuture;
+use jiff::{SignedDuration, Timestamp};
 use lingq_upload_lib::commands::jobs::JobCancelMap;
 use lingq_upload_lib::commands::project::confirm_mapping_impl;
 use lingq_upload_lib::commands::transcribe::{
@@ -68,7 +68,7 @@ fn consented(
 ) -> AvailabilityFixture {
     fixture.project.transcribe_consent = Some(TranscribeConsent {
         provider_id,
-        accepted_at: Utc::now(),
+        accepted_at: Timestamp::now(),
     });
     fixture
 }
@@ -92,7 +92,7 @@ fn with_evidence(
         chapter_count,
         track_count,
         user_overrode: false,
-        decided_at: Utc::now(),
+        decided_at: Timestamp::now(),
         detection: Some(evidence()),
     });
     fixture
@@ -121,7 +121,7 @@ fn evidence() -> DetectionEvidence {
         confidence: 0.91,
         transcript_head_preview: Some("head preview".into()),
         transcript_tail_preview: Some("tail preview".into()),
-        detected_at: Utc::now(),
+        detected_at: Timestamp::now(),
         atom_starts: Vec::new(),
     }
 }
@@ -342,7 +342,7 @@ fn preview(range: DetectedRange) -> DetectionPreview {
         confidence: 0.91,
         transcript_head_preview: Some("head preview".into()),
         transcript_tail_preview: Some("tail preview".into()),
-        detected_at: Utc::now() - ChronoDuration::days(1),
+        detected_at: Timestamp::now() - SignedDuration::from_hours(24),
         atom_starts: Vec::new(),
     }
 }
@@ -418,7 +418,7 @@ async fn assert_confirmed_condition(
     expected_condition: MismatchCondition,
 ) {
     let mut fixture = groq_project(chapter_count, track_count);
-    fixture.project.confirmed_at = Some(Utc::now());
+    fixture.project.confirmed_at = Some(Timestamp::now());
     store.put(&fixture.project).unwrap();
     let selected_range = range(1, chapter_count - 2);
     let calls_before = store.update_calls();
@@ -450,12 +450,12 @@ async fn run_detection_confirmation_reset_contract(store: &dyn ProjectStore) {
     let probe = UpdateProbeStore::new(store);
 
     let mut fixture = groq_project(6, 3);
-    fixture.project.confirmed_at = Some(Utc::now());
+    fixture.project.confirmed_at = Some(Timestamp::now());
     probe.put(&fixture.project).unwrap();
     let selected_range = range(2, 4);
     let transient_preview = preview(range(1, 5));
     let preview_detected_at = transient_preview.detected_at;
-    let started_at = Utc::now();
+    let started_at = Timestamp::now();
     let calls_before = probe.update_calls();
 
     confirm_detected_range_impl(
@@ -468,7 +468,7 @@ async fn run_detection_confirmation_reset_contract(store: &dyn ProjectStore) {
     .await
     .unwrap();
 
-    let finished_at = Utc::now();
+    let finished_at = Timestamp::now();
     assert_eq!(probe.update_calls(), calls_before + 1);
     let confirmed = probe.get(&fixture.project.id).unwrap().unwrap();
     let decision = confirmed.matcher_decision.as_ref().unwrap();
@@ -735,7 +735,7 @@ async fn run_detection_confirmation_reset_contract(store: &dyn ProjectStore) {
     fixture.project.cover_use = false;
     fixture.project.transcribe_consent = Some(TranscribeConsent {
         provider_id: TranscribeProviderId::Groq,
-        accepted_at: Utc::now(),
+        accepted_at: Timestamp::now(),
     });
     probe.put(&fixture.project).unwrap();
     confirm_detected_range_impl(
@@ -749,7 +749,7 @@ async fn run_detection_confirmation_reset_contract(store: &dyn ProjectStore) {
     .unwrap();
     store
         .update(&fixture.project.id, &mut |project| {
-            project.confirmed_at = Some(Utc::now());
+            project.confirmed_at = Some(Timestamp::now());
         })
         .unwrap();
     let before_reset = probe.get(&fixture.project.id).unwrap().unwrap();
@@ -782,7 +782,7 @@ async fn run_detection_confirmation_reset_contract(store: &dyn ProjectStore) {
                 track_index: Some(0),
                 lesson_id: Some(42),
                 degraded: false,
-                uploaded_at: Some(Utc::now()),
+                uploaded_at: Some(Timestamp::now()),
             });
         })
         .unwrap();
@@ -806,11 +806,11 @@ async fn run_detection_confirmation_reset_contract(store: &dyn ProjectStore) {
         chapter_count: 6,
         track_count: 3,
         user_overrode: false,
-        decided_at: Utc::now(),
+        decided_at: Timestamp::now(),
         detection: None,
     });
     no_evidence.mapping = Some(MappingState::default());
-    no_evidence.confirmed_at = Some(Utc::now());
+    no_evidence.confirmed_at = Some(Timestamp::now());
     probe.put(&no_evidence).unwrap();
     let before_no_evidence = probe.get(&no_evidence.id).unwrap().unwrap();
     let calls_before = probe.update_calls();
@@ -1001,7 +1001,7 @@ async fn availability_reports_provider_authorization_and_start_gate() {
     let mut fixture = availability_project(6, 3);
     fixture.project.transcribe_consent = Some(TranscribeConsent {
         provider_id: TranscribeProviderId::Groq,
-        accepted_at: Utc::now(),
+        accepted_at: Timestamp::now(),
     });
 
     let availability =
@@ -1027,7 +1027,7 @@ async fn availability_reuses_confirmed_evidence_after_provider_authorization_cha
     let expected_evidence = evidence();
     fixture.project.transcribe_consent = Some(TranscribeConsent {
         provider_id: TranscribeProviderId::Groq,
-        accepted_at: Utc::now(),
+        accepted_at: Timestamp::now(),
     });
     fixture.project.matcher_decision = Some(MatcherDecision {
         condition: MismatchCondition::ManyToFew,
@@ -1035,7 +1035,7 @@ async fn availability_reuses_confirmed_evidence_after_provider_authorization_cha
         chapter_count: 6,
         track_count: 3,
         user_overrode: false,
-        decided_at: Utc::now(),
+        decided_at: Timestamp::now(),
         detection: Some(expected_evidence.clone()),
     });
 
@@ -1107,7 +1107,7 @@ fn authorization_requires_active_provider_key_and_exact_consent_before_creation(
         let mut project = Project::new_test(ProjectId::from_title_author(label, "Author"), label);
         project.transcribe_consent = consent_provider.map(|provider_id| TranscribeConsent {
             provider_id,
-            accepted_at: Utc::now(),
+            accepted_at: Timestamp::now(),
         });
         store.put(&project).unwrap();
         let provider_creations = Arc::new(AtomicUsize::new(0));
@@ -1159,7 +1159,7 @@ async fn authorization_error_starts_once_emits_one_error_and_reaps_cancel_entry(
     let mut fixture = stage_b_project();
     fixture.project.transcribe_consent = Some(TranscribeConsent {
         provider_id: TranscribeProviderId::Groq,
-        accepted_at: Utc::now(),
+        accepted_at: Timestamp::now(),
     });
     let preferences_dir = tempfile::tempdir().unwrap();
     write_preferences(preferences_dir.path(), TranscribeProviderId::Groq);
@@ -1226,7 +1226,7 @@ async fn confirmed_evidence_returns_without_starting_a_provider_job() {
         chapter_count: 6,
         track_count: 1,
         user_overrode: false,
-        decided_at: Utc::now(),
+        decided_at: Timestamp::now(),
         detection: Some(expected_evidence.clone()),
     });
     let provider_creations = Arc::new(AtomicUsize::new(0));
@@ -1316,7 +1316,7 @@ async fn confirmed_evidence_reuse_still_rejects_a_duplicate_caller_job_id() {
         chapter_count: 6,
         track_count: 1,
         user_overrode: false,
-        decided_at: Utc::now(),
+        decided_at: Timestamp::now(),
         detection: Some(evidence()),
     });
     let job_id = Uuid::new_v4();
@@ -1541,7 +1541,7 @@ async fn matching_authorization_constructs_one_provider_and_invokes_detection_se
     let mut fixture = stage_b_project();
     fixture.project.transcribe_consent = Some(TranscribeConsent {
         provider_id: TranscribeProviderId::Groq,
-        accepted_at: Utc::now(),
+        accepted_at: Timestamp::now(),
     });
     let preferences_dir = tempfile::tempdir().unwrap();
     write_preferences(preferences_dir.path(), TranscribeProviderId::Groq);

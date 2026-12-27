@@ -2,7 +2,7 @@ use lingq_upload_lib::core::audio::AbsorbPolicy;
 use std::path::PathBuf;
 use std::sync::Arc;
 
-use chrono::Utc;
+use jiff::Timestamp;
 use lingq_upload_lib::core::epub::ChapterId;
 use lingq_upload_lib::core::identity::ProjectId;
 use lingq_upload_lib::core::project::{
@@ -34,7 +34,7 @@ fn sample(title: &str, language: &str) -> Project {
             track_index: Some(0),
             lesson_id: Some(42),
             degraded: false,
-            uploaded_at: Some(Utc::now()),
+            uploaded_at: Some(Timestamp::now()),
         }],
         queue_cursor: 1,
         completed_lesson_ids: vec![42],
@@ -66,7 +66,7 @@ fn sample_with_receipts(title: &str, language: &str, n: usize) -> Project {
             track_index: Some(i),
             lesson_id: Some(1000 + i as i64),
             degraded: false,
-            uploaded_at: Some(Utc::now()),
+            uploaded_at: Some(Timestamp::now()),
         })
         .collect();
     p
@@ -106,7 +106,7 @@ fn patch_chapter_updates_indexed_receipt_only(store: &dyn ProjectStore) {
         track_index: Some(99),
         lesson_id: Some(7777),
         degraded: true,
-        uploaded_at: Some(Utc::now()),
+        uploaded_at: Some(Timestamp::now()),
     };
     store.patch_chapter(&p.id, 1, new_receipt.clone()).unwrap();
 
@@ -449,7 +449,7 @@ fn json_store_patch_chapter_atomic() {
         track_index: Some(0),
         lesson_id: Some(424242),
         degraded: false,
-        uploaded_at: Some(Utc::now()),
+        uploaded_at: Some(Timestamp::now()),
     };
     store.patch_chapter(&p.id, 0, new_receipt).unwrap();
 

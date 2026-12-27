@@ -1,6 +1,6 @@
 use std::sync::Arc;
 
-use chrono::Utc;
+use jiff::Timestamp;
 
 use crate::core::identity::ProjectId;
 use crate::core::job::{
@@ -35,7 +35,7 @@ pub async fn cmd_matcher_resolve(
         chapter_count,
         track_count,
         user_overrode: response != preselect,
-        decided_at: Utc::now(),
+        decided_at: Timestamp::now(),
         detection: None,
     };
     // Resolve sources outside the store lock — pure read-only filesystem
@@ -247,7 +247,7 @@ mod tests {
             chapter_count: 5,
             track_count: 1,
             user_overrode: false,
-            decided_at: Utc::now(),
+            decided_at: Timestamp::now(),
             detection: None,
         });
         p.mapping = Some(MappingState::default());
@@ -268,7 +268,7 @@ mod tests {
         let id = ProjectId::from_title_author("T", "A");
         let mut p = Project::new_test(id.clone(), "T");
         p.sources.audio = Some(AudioSource::SingleFile(a.clone()));
-        p.confirmed_at = Some(chrono::Utc::now());
+        p.confirmed_at = Some(jiff::Timestamp::now());
         store.put(&p).unwrap();
 
         let b = write_m4b(dir.path(), "02.m4b");
